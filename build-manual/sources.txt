@@ -1,0 +1,8 @@
+/home/hatch/workspace/wltw-dialer/android/build-manual/gen/com/welivethisway/dialer/R.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/CrmApi.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/CsvParser.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/Lead.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/SettingsActivity.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/QueueActivity.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/MainActivity.java
+/home/hatch/workspace/wltw-dialer/android/app/src/main/java/com/welivethisway/dialer/AboutActivity.java
