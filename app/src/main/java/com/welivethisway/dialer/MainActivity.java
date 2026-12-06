@@ -35,18 +35,21 @@ import java.util.concurrent.Executors;
 /**
  * WLTW Dialer — assisted calling against the Lead Outreach CRM.
  *
- * Flow: Load queue (CRM) or Import CSV -> big CALL button opens the
- * system dialer with the number filled in (ACTION_DIAL only — the app
- * never places a call itself, Court taps Call) -> back in the app,
- * pick a disposition -> it is posted to the CRM, and the next lead
- * appears ONLY after the CRM answers 200. If the post fails the lead
- * stays on screen with the error and a Retry button: a disposition
- * is never lost. An optional note can be typed on the disposition
- * panel; it is sent with the call (recordCall "note") under the same
- * no-loss rule — on failure the note stays in the field and Retry
- * sends the same note again. A lead that is clearly not a fit can
- * also be removed before calling, with the "Not qualified" button
- * under CALL — same post-and-advance-on-200 rule, one tap, no note.
+ * Flow: Load queue (CRM) or Import CSV -> big CALL button asks which
+ * number to call from (561 / 850 over VoIP, or personal cell) -> a
+ * VoIP call runs in the branded in-call screen (CallActivity),
+ * a cell call opens the system dialer (ACTION_DIAL only — the app
+ * never places a cell call itself, Court taps Call) -> back in the
+ * app, pick a disposition -> it is posted to the CRM, and the next
+ * lead appears ONLY after the CRM answers 200. If the post fails the
+ * lead stays on screen with the error and a Retry button: a
+ * disposition is never lost. An optional note can be typed on the
+ * disposition panel; it is sent with the call (recordCall "note")
+ * under the same no-loss rule — on failure the note stays in the
+ * field and Retry sends the same note again. A lead that is clearly
+ * not a fit can also be removed before calling, with the "Not
+ * qualified" button under CALL — same post-and-advance-on-200 rule,
+ * one tap, no note.
  *
  * CSV leads with no matching CRM lead (matched by phone against the
  * loaded CRM queue) are local-only: their disposition is stored on
@@ -125,6 +128,21 @@ public class MainActivity extends Activity {
 
     private static final int REQ_PICK_CSV = 101;
     private static final int REQ_QUEUE = 102;
+    private static final int REQ_RECORD_AUDIO = 103;
+
+    // Outgoing line for VoIP calls (Step 4): which business number
+    // the call goes out on. "cell" keeps the old system-dialer path.
+    static final String PREF_OUTGOING_LINE = "outgoing_line";
+    private static final String LINE_561 = "561";
+    private static final String LINE_850 = "850";
+    private static final String LINE_CELL = "cell";
+    private static final String[] LINE_LABELS = {
+            "(561) 501-2080 — VoIP", "(850) 677-5483 — VoIP",
+            "Personal cell — system dialer"};
+    private static final String[] LINE_VALUES = {LINE_561, LINE_850, LINE_CELL};
+
+    // Lead waiting on the microphone permission answer, for a SIP call.
+    private Lead pendingSipLead = null;
 
     // Food-service keywords: a business name containing one of
     // these (case-insensitive substring) pre-selects "restaurant"
@@ -195,6 +213,11 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+
+        // VoIP engine (Linphone, Step 2): starts the SIP core and
+        // registers with the login from Settings, if one is saved.
+        // Never throws — a VoIP failure must not break the dialer.
+        VoipEngine.registerFromPrefs(getApplicationContext());
 
         tvProgress = findViewById(R.id.tvProgress);
         tvQueueInfo = findViewById(R.id.tvQueueInfo);
@@ -323,6 +346,9 @@ public class MainActivity extends Activity {
     private void loadQueue() {
         CrmApi api = apiOrNull();
         if (api == null) return;
+        // The status to load: the queue screen's status picker writes
+        // this same "status" pref, so Load queue always loads the
+        // status Court picked there ("" = all statuses, v1.12.0).
         String statusFilter = prefs.getString("status", DEFAULT_STATUS);
         // Load every campaign, not just the Settings campaign: the
         // queue screen's campaign picker filters this list locally,
@@ -345,7 +371,8 @@ public class MainActivity extends Activity {
                     saveSession();
                     render();
                     status(leads.isEmpty()
-                            ? "CRM returned no leads for status “" + statusFilter
+                            ? "CRM returned no leads for status “"
+                            + (statusFilter.isEmpty() ? "all statuses" : statusFilter)
                             + "”. Check the filters in Settings."
                             : "Loaded " + leads.size() + " lead" + (leads.size() == 1 ? "" : "s")
                             + " from the CRM.", true);
@@ -445,9 +472,10 @@ public class MainActivity extends Activity {
 
     // ---------- calling ----------
 
-    /** Assisted dial only: opens the system dialer with the number
-     *  filled in. The app never places a call by itself (no
-     *  ACTION_CALL, no CALL_PHONE permission). */
+    /** CALL button: pick the outgoing number first, then dial.
+     *  561 / 850 go out over VoIP (Linphone, Steps 3 + 4); personal
+     *  cell keeps the old system-dialer path, unchanged. The picker
+     *  remembers the last line Court used. */
     private void callCurrent() {
         Lead lead = currentLead();
         if (lead == null) return;
@@ -456,6 +484,34 @@ public class MainActivity extends Activity {
             status("This lead has no usable phone number.", false);
             return;
         }
+        String savedLine = prefs.getString(PREF_OUTGOING_LINE, LINE_561);
+        int checked = 0;
+        for (int i = 0; i < LINE_VALUES.length; i++) {
+            if (LINE_VALUES[i].equals(savedLine)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Call from which number?")
+                .setSingleChoiceItems(LINE_LABELS, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    dialWithLine(lead, LINE_VALUES[which]);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void dialWithLine(Lead lead, String line) {
+        prefs.edit().putString(PREF_OUTGOING_LINE, line).apply();
+        if (LINE_CELL.equals(line)) {
+            dialViaSystem(lead);
+            return;
+        }
+        dialViaSip(lead, line);
+    }
+
+    /** The old path, unchanged: opens the system dialer with the
+     *  number filled in. Court taps Call there. */
+    private void dialViaSystem(Lead lead) {
+        String uri = lead.dialUri();
         try {
             awaitingDisposition = true;
             Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse(uri));
@@ -463,6 +519,64 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             awaitingDisposition = false;
             status("Could not open the dialer: " + e.getMessage(), false);
+        }
+    }
+
+    /** VoIP path (Steps 3 + 4): needs a registered SIP account and
+     *  the microphone permission. The call itself runs in
+     *  CallActivity; coming back shows the disposition panel,
+     *  exactly like the system-dialer path. */
+    private void dialViaSip(Lead lead, String line) {
+        if (!VoipEngine.isRegistered()) {
+            status("VoIP is not registered — put the SIP login in Settings first "
+                    + "(Settings → VoIP calling).", false);
+            return;
+        }
+        String digits = Lead.normalizePhone(lead.phone);
+        if (digits.length() != 10) {
+            status("This lead has no usable 10-digit US number for a VoIP call.", false);
+            return;
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingSipLead = lead;
+            requestPermissions(
+                    new String[]{android.Manifest.permission.RECORD_AUDIO},
+                    REQ_RECORD_AUDIO);
+            status("Microphone permission is needed for VoIP calls — allow it to dial.", true);
+            return;
+        }
+        startSipCall(lead, line);
+    }
+
+    private void startSipCall(Lead lead, String line) {
+        String digits = Lead.normalizePhone(lead.phone);
+        if (VoipEngine.placeCall(getApplicationContext(), digits) == null) {
+            status("Could not start the VoIP call: " + VoipEngine.getCallError(), false);
+            return;
+        }
+        awaitingDisposition = true;
+        String lineLabel = LINE_561.equals(line) ? "(561) 501-2080" : "(850) 677-5483";
+        Intent i = new Intent(this, CallActivity.class);
+        i.putExtra(CallActivity.EXTRA_BUSINESS, lead.business);
+        i.putExtra(CallActivity.EXTRA_PHONE, lead.phone);
+        i.putExtra(CallActivity.EXTRA_LINE, lineLabel);
+        startActivity(i);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO && pendingSipLead != null) {
+            Lead lead = pendingSipLead;
+            pendingSipLead = null;
+            if (grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startSipCall(lead, prefs.getString(PREF_OUTGOING_LINE, LINE_561));
+            } else {
+                status("Microphone denied — VoIP calls need it. Personal cell still works.", false);
+            }
         }
     }
 
