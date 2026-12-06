@@ -10,8 +10,8 @@ android {
         applicationId 'com.welivethisway.dialer'
         minSdk 24
         targetSdk 34
-        versionCode 18
-        versionName '1.10.7'
+        versionCode 20
+        versionName '1.12.0'
     }
 
     buildTypes {
@@ -27,7 +27,11 @@ android {
 }
 
 dependencies {
-    // No third-party libraries. Network uses HttpURLConnection and
-    // JSON uses android's built-in org.json, so the build has no
-    // extra downloads beyond the Android Gradle Plugin itself.
+    // No third-party libraries except Linphone (VoIP calling, added
+    // 2026-12-04, Step 1). Network uses HttpURLConnection and JSON
+    // uses android's built-in org.json.
+    // Linphone SDK 5.4.128, pinned (not 5.4.+): GPL-3.0, see
+    // LINPHONE_HANDOVER.md §5 — license question is still open
+    // with Court before shipping a release with this in it.
+    implementation 'org.linphone:linphone-sdk-android:5.4.128'
 }
