@@ -10,6 +10,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Linphone SDK (GPL-3.0) — published in Linphone's own repo,
+        // not Maven Central. Step 1 of the VoIP build (2026-12-04).
+        maven {
+            name = "linphone.org maven repository"
+            url = uri("https://download.linphone.org/maven_repository")
+            content { includeGroup("org.linphone") }
+        }
     }
 }
 rootProject.name = "welivethisway-dialer"
