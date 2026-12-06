@@ -95,6 +95,26 @@ public class QueueActivity extends Activity {
     // changes the dialer's stepping order.
     private static final String PREF_CAMPAIGN_FILTER = "queue_campaign_filter";
 
+    // Status picker (v1.12.0): which CRM lead status this queue
+    // loads and works through. "" = All statuses — CrmApi.listLeads
+    // omits an empty status, so the CRM returns every status. The
+    // choice is stored in the same "status" pref the main screen's
+    // Load queue reads, so both screens always load the same set.
+    // Picking a status reloads the whole queue from the CRM.
+    private static final String[] STATUS_LABELS = {
+            "All statuses", "new", "texted", "replied",
+            "do_not_contact", "not_qualified", "taken_over"};
+    private static final String[] STATUS_VALUES = {
+            "", "new", "texted", "replied",
+            "do_not_contact", "not_qualified", "taken_over"};
+    private Spinner spStatus;
+    private ArrayAdapter<String> statusAdapter;
+    /** False until the saved status is restored — the Spinner fires
+     *  a selection event when its adapter is first set, and that
+     *  event must not trigger a reload before the real value is in. */
+    private boolean statusSpinnerReady = false;
+    private boolean reloadingStatus = false;
+
     private SharedPreferences prefs;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
 
@@ -178,6 +198,42 @@ public class QueueActivity extends Activity {
         });
         loadCampaignOptions();
 
+        // Status picker: which CRM lead status this queue shows.
+        // Picking one reloads the queue from the CRM with that
+        // status, so Court can call back leads he already talked to
+        // (texted, replied, …) instead of only fresh "new" ones.
+        // The choice is the same "status" pref the main screen's
+        // Load queue reads, so both screens always agree.
+        spStatus = findViewById(R.id.spStatus);
+        statusAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, STATUS_LABELS);
+        statusAdapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
+        spStatus.setAdapter(statusAdapter);
+        String savedStatus = prefs.getString("status", MainActivity.DEFAULT_STATUS);
+        int statusSel = indexOfStatus(savedStatus);
+        if (statusSel < 0) {
+            // A status this picker does not offer (e.g. "closed"
+            // typed in Settings, or a stale value) — fall back to
+            // All and store it, so the picker and the loaded queue
+            // always agree.
+            statusSel = 0;
+            prefs.edit().putString("status", "").apply();
+        }
+        spStatus.setSelection(statusSel);
+        statusSpinnerReady = true;
+        spStatus.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!statusSpinnerReady) return;
+                String picked = STATUS_VALUES[position];
+                String current = prefs.getString("status", MainActivity.DEFAULT_STATUS);
+                if (picked.equals(current)) return; // no change
+                prefs.edit().putString("status", picked).apply();
+                reloadQueueForStatus(picked);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
         adapter = new QueueAdapter();
         lvQueue.setAdapter(adapter);
         applyFilter(true);
@@ -224,7 +280,10 @@ public class QueueActivity extends Activity {
         try {
             JSONArray arr = new JSONArray();
             for (Lead l : queue) arr.put(l.toJson());
-            prefs.edit().putString("queue", arr.toString()).apply();
+            prefs.edit()
+                    .putString("queue", arr.toString())
+                    .putInt("queue_index", currentIndex)
+                    .apply();
         } catch (Exception ignored) {}
     }
 
@@ -340,6 +399,87 @@ public class QueueActivity extends Activity {
                 campaignSpinnerReady = true;
                 spCampaign.setSelection(sel);
             });
+        });
+    }
+
+    /** Index of a stored status value in STATUS_VALUES, or -1 when
+     *  this picker does not offer it. */
+    private static int indexOfStatus(String value) {
+        if (value == null) return -1;
+        for (int i = 0; i < STATUS_VALUES.length; i++) {
+            if (STATUS_VALUES[i].equals(value)) return i;
+        }
+        return -1;
+    }
+
+    /** Display label for a stored status value ("All statuses" for
+     *  the empty value, the raw value when unknown). */
+    private static String statusLabel(String value) {
+        int i = indexOfStatus(value);
+        if (i >= 0) return STATUS_LABELS[i];
+        return value == null || value.isEmpty() ? "All statuses" : value;
+    }
+
+    /** Reload the whole queue from the CRM with a new status (the
+     *  status picker changed). Same as the main screen's Load queue:
+     *  the old list is replaced, not appended. CSV-only rows are
+     *  dropped too, exactly like Load queue — they are session-only
+     *  and can be re-imported. The new list is saved to the shared
+     *  session prefs, so the main screen picks it up on return. */
+    private void reloadQueueForStatus(String status) {
+        if (reloadingStatus || loadingMore || loadingAll) return;
+        String base = prefs.getString("base_url", MainActivity.DEFAULT_BASE_URL);
+        String key = prefs.getString("api_key", "");
+        if (base == null || base.trim().isEmpty() || key == null || key.isEmpty()) {
+            tvStatus.setText("Status needs your CRM API key in Settings.");
+            tvStatus.setTextColor(Color.parseColor("#B00020"));
+            return;
+        }
+        reloadingStatus = true;
+        btnLoadMore.setEnabled(false);
+        btnLoadAll.setEnabled(false);
+        btnLoadMore.setText("Load more");
+        tvStatus.setText("Loading leads…");
+        tvStatus.setTextColor(GRAY);
+        CrmApi api = new CrmApi(base, key);
+        bg.execute(() -> {
+            try {
+                List<Lead> leads = api.listLeads(status, "",
+                        MainActivity.QUEUE_LIMIT, 0);
+                runOnUiThread(() -> {
+                    reloadingStatus = false;
+                    queue.clear();
+                    queue.addAll(leads);
+                    currentIndex = 0;
+                    noMore = leads.size() < MainActivity.QUEUE_LIMIT;
+                    if (noMore) {
+                        btnLoadMore.setEnabled(false);
+                        btnLoadAll.setEnabled(false);
+                        btnLoadMore.setText("No more leads");
+                    } else {
+                        btnLoadMore.setEnabled(true);
+                        btnLoadAll.setEnabled(true);
+                        btnLoadMore.setText("Load more");
+                    }
+                    saveQueue();
+                    // A fresh queue starts a fresh calling session.
+                    prefs.edit().putInt("called_count", 0).apply();
+                    applyFilter(true);
+                    tvStatus.setText(leads.isEmpty()
+                            ? "No leads in the CRM for status “" + statusLabel(status) + "”."
+                            : "Loaded " + leads.size() + " lead" + (leads.size() == 1 ? "" : "s")
+                            + " — status “" + statusLabel(status) + "”.");
+                });
+            } catch (CrmApi.ApiException e) {
+                runOnUiThread(() -> {
+                    reloadingStatus = false;
+                    btnLoadMore.setEnabled(true);
+                    btnLoadAll.setEnabled(true);
+                    btnLoadMore.setText("Load more");
+                    tvStatus.setText("Could not load: " + e.getMessage());
+                    tvStatus.setTextColor(Color.parseColor("#B00020"));
+                });
+            }
         });
     }
 
