@@ -15,15 +15,37 @@
         android:textSize="18sp"
         android:textStyle="bold" />
 
-    <Spinner
-        android:id="@+id/spCampaign"
+    <!-- Campaign + status pickers, side by side. The campaign picker
+         only filters the loaded list; the status picker reloads the
+         queue from the CRM with that status (v1.12.0), so Court can
+         work leads he already talked to, not just fresh "new" ones. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginLeft="16dp"
         android:layout_marginRight="16dp"
         android:layout_marginBottom="8dp"
-        android:background="#ffffff"
-        android:padding="12dp" />
+        android:orientation="horizontal">
+
+        <Spinner
+            android:id="@+id/spCampaign"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginRight="4dp"
+            android:background="#ffffff"
+            android:padding="12dp" />
+
+        <Spinner
+            android:id="@+id/spStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginLeft="4dp"
+            android:background="#ffffff"
+            android:padding="12dp" />
+
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
