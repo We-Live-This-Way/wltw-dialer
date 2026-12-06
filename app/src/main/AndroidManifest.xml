@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.welivethisway.dialer"
-    android:versionCode="17"
-    android:versionName="1.10.6">
+    android:versionCode="20"
+    android:versionName="1.12.0">
 
     <!-- Only permission the app needs: talk to the CRM server.
          No CALL_PHONE permission on purpose — the app only ever
          opens the system dialer (ACTION_DIAL) and Court taps Call. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- VoIP calling (Linphone, Steps 2-4): microphone for the call,
+         foreground service so a call survives the screen sleeping. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <application
@@ -37,6 +44,17 @@
             android:name=".QueueActivity"
             android:exported="false"
             android:label="WLTW Dialer Queue" />
+        <activity
+            android:name=".CallActivity"
+            android:exported="false"
+            android:label="WLTW Dialer Call" />
+        <!-- Linphone's own foreground service, kept alive only while
+             a VoIP call is up (VoipEngine starts/stops it). -->
+        <service
+            android:name="org.linphone.core.tools.service.CoreService"
+            android:foregroundServiceType="phoneCall"
+            android:stopWithTask="false"
+            android:exported="false" />
     </application>
 
 </manifest>
