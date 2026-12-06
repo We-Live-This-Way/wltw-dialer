@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In-call screen (VoIP). Skyline banner with the WLTW logo across
+     the top, then who Court is calling, the call state, a timer,
+     mute, and a big red End button. Back ends the call too, so there
+     is never a call running with no screen to end it from. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#fff7e8">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="190dp">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:src="@drawable/wltw_skyline"
+            android:scaleType="centerCrop"
+            android:contentDescription="South Florida skyline" />
+
+        <ImageView
+            android:layout_width="230dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:src="@drawable/wltw_logo"
+            android:adjustViewBounds="true"
+            android:contentDescription="We Live This Way" />
+
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tvCallBusiness"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="center"
+        android:textColor="#0d1f3c"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvCallPhone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="#0d1f3c"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/tvCallLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center"
+        android:textColor="#0d1f3c"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/tvCallState"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:gravity="center"
+        android:textColor="#0d1f3c"
+        android:textSize="20sp" />
+
+    <TextView
+        android:id="@+id/tvCallTimer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="#0d1f3c"
+        android:textSize="28sp" />
+
+    <Button
+        android:id="@+id/btnMute"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="32dp"
+        android:layout_marginRight="32dp"
+        android:layout_marginTop="28dp"
+        android:minHeight="56dp"
+        android:text="Mute"
+        android:textSize="18sp" />
+
+    <Button
+        android:id="@+id/btnEndCall"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="32dp"
+        android:layout_marginRight="32dp"
+        android:layout_marginTop="12dp"
+        android:minHeight="64dp"
+        android:backgroundTint="#B00020"
+        android:text="End call"
+        android:textColor="#ffffff"
+        android:textSize="20sp" />
+
+</LinearLayout>
