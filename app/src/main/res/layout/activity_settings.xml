@@ -85,6 +85,63 @@
             android:text="Save settings"
             android:textSize="18sp" />
 
+        <!-- VoIP calling (Linphone SDK, Step 2): the SIP login for
+             the VoIP.ms numbers. Typed in by Court, kept on this
+             phone only, exactly like the CRM API key above. -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="VoIP calling"
+            android:textColor="#0d1f3c"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvVoipStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Not configured — enter your VoIP.ms SIP login below."
+            android:textColor="#0d1f3c"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="SIP username (VoIP.ms sub-account, e.g. 145572_561)" />
+        <EditText
+            android:id="@+id/etSipUser"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="145572_561"
+            android:inputType="text" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="SIP password (VoIP.ms sub-account password)" />
+        <EditText
+            android:id="@+id/etSipPass"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="SIP password"
+            android:inputType="textPassword" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="SIP domain" />
+        <EditText
+            android:id="@+id/etSipDomain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="voip.ms"
+            android:inputType="textUri" />
+
         <Button
             android:id="@+id/btnBack"
             android:layout_width="match_parent"
